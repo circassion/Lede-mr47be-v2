@@ -1,4 +1,4 @@
-﻿﻿#!/bin/sh
+#!/bin/sh
 # mr47be-wan-diag - MR47BE V2 WAN/PPPoE teşhis (salt-okunur)
 # Kullanım: mr47be-wan-diag > /tmp/diag.txt 2>&1 ; cat /tmp/diag.txt
 
