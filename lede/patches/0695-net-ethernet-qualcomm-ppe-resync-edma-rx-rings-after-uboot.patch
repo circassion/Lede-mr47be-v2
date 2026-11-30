@@ -1,0 +1,99 @@
+From: MR47BE ImmortalWrt port <dev@localhost>
+Subject: [PATCH] net: ethernet: qualcomm: ppe: resync EDMA Rx ring state
+ after U-Boot
+
+Port of the working MR47BE OpenWrt tree's EDMA Rx ring resync to the
+ImmortalWrt 6.18.60 base (the newer PPE series reworked edma_rx.c, so
+the reap-path hunk was re-anchored).
+
+U-Boot drives EDMA with its own small rings and leaves the HW
+producer/consumer indices and Rx interrupt status behind. The clock-level
+edma_hw_reset() does not reliably clear them, so Linux sees phantom Rx
+descriptors and never receives a frame (measured on the device: wan/lan
+RX = 0 packets while TX worked).
+
+Zero all Rx ring indices and clear the ring interrupt status while the
+rings are disabled, resync the consumer to the HW producer if a phantom
+descriptor is still reaped (without refilling), and stop the NAPI
+do/while spin when an interrupt is asserted with nothing reapable.
+
+--- a/drivers/net/ethernet/qualcomm/ppe/edma_cfg_rx.c
++++ b/drivers/net/ethernet/qualcomm/ppe/edma_cfg_rx.c
+@@ -165,6 +165,20 @@
+ 		 << EDMA_RXDESC_PL_OFFSET_SHIFT;
+ 	reg = EDMA_BASE_OFFSET + EDMA_REG_RXDESC_RING_SIZE(rxdesc_ring->ring_id);
+ 	regmap_write(regmap, reg, data);
++
++	/* U-Boot runs EDMA (TFTP) with its own small rings and leaves HW
++	 * indices and interrupt status behind; the clock-level hw reset
++	 * does not reliably clear them. Start from a known-zero state so
++	 * the driver never sees phantom descriptors (RC03/RC05 fix).
++	 * Index registers are writable while the ring is disabled (EDMA v1).
++	 */
++	reg = EDMA_BASE_OFFSET + EDMA_REG_RXDESC_PROD_IDX(rxdesc_ring->ring_id);
++	regmap_write(regmap, reg, 0);
++	reg = EDMA_BASE_OFFSET + EDMA_REG_RXDESC_CONS_IDX(rxdesc_ring->ring_id);
++	regmap_write(regmap, reg, 0);
++	rxdesc_ring->cons_idx = 0;
++	reg = EDMA_BASE_OFFSET + EDMA_REG_RXDESC_INT_STAT(rxdesc_ring->ring_id);
++	regmap_write(regmap, reg, 0xffffffff);
+ 
+ 	/* Validate mitigation timer value */
+ 	if (edma_rx_mitigation_timer < EDMA_RX_MITIGATION_TIMER_MIN ||
+@@ -675,6 +689,17 @@
+ 	reg = EDMA_BASE_OFFSET + EDMA_REG_RXFILL_RING_SIZE(rxfill_ring->ring_id);
+ 	regmap_write(regmap, reg, ring_sz);
+ 
++	/* Clear stale U-Boot ring state before the initial fill (see
++	 * edma_cfg_rx_desc_ring_configure).
++	 */
++	reg = EDMA_BASE_OFFSET + EDMA_REG_RXFILL_PROD_IDX(rxfill_ring->ring_id);
++	regmap_write(regmap, reg, 0);
++	reg = EDMA_BASE_OFFSET + EDMA_REG_RXFILL_CONS_IDX(rxfill_ring->ring_id);
++	regmap_write(regmap, reg, 0);
++	rxfill_ring->prod_idx = 0;
++	reg = EDMA_BASE_OFFSET + EDMA_REG_RXFILL_INT_STAT(rxfill_ring->ring_id);
++	regmap_write(regmap, reg, 0xffffffff);
++
+ 	edma_rx_alloc_buffer(rxfill_ring, rxfill_ring->count - 1);
+ }
+ 
+--- a/drivers/net/ethernet/qualcomm/ppe/edma_rx.c
++++ b/drivers/net/ethernet/qualcomm/ppe/edma_rx.c
+@@ -11,7 +11,9 @@
+ #include <linux/irqreturn.h>
+ #include <linux/ipv6.h>
+ #include <linux/kernel.h>
++#include <linux/mm.h>
+ #include <linux/netdevice.h>
++#include <linux/pfn.h>
+ #include <linux/platform_device.h>
+ #include <linux/printk.h>
+ #include <linux/regmap.h>
+@@ -872,7 +874,9 @@
+ 	u32 status, reg;
+ 
+ 	do {
+-		work_done += edma_rx_reap(rxdesc_ring, budget - work_done);
++		int done = edma_rx_reap(rxdesc_ring, budget - work_done);
++
++		work_done += done;
+ 		if (likely(work_done >= budget))
+ 			return work_done;
+ 
+@@ -880,6 +884,15 @@
+ 		reg = EDMA_BASE_OFFSET + EDMA_REG_RXDESC_INT_STAT(rxdesc_ring->ring_id);
+ 		regmap_read(regmap, reg, &status);
+ 		status = status & EDMA_RXDESC_RING_INT_STATUS_MASK;
++		if (status && !done) {
++			/* IRQ asserted but nothing reapable: stale/spurious
++			 * status (U-Boot leftovers). Clear it and stop, else
++			 * this loop spins forever (RC01: RCU stall; RC05:
++			 * refill path leaked skbs until OOM).
++			 */
++			regmap_write(regmap, reg, status);
++			break;
++		}
+ 	} while (likely(status));
+ 
+ 	/* Hold through completion: stop cannot race the final IRQ rearm. */

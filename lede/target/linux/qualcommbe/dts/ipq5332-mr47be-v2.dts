@@ -359,7 +359,16 @@
 	status = "okay";
 	pinctrl-0 = <&mdio1_pins &mdio0_pins>;
 	pinctrl-names = "default";
-	mdio_clk_fixup;
+	/* 2026-11-30: 0375 preinit (mdio_clk_fixup) bu kartta KAPALI.
+	 * Kanit (v37 UART): qca8386_clock_init() SRDS0/1 + EPHY reset pulse'u
+	 * nsscc (90000.mdio-1:18) probe'undan ONCE UNIPHY1_TX312P5M kaynagini
+	 * olduruyor; 0380 kritik switch_core dalini kayit aninda zorla actigi
+	 * icin "nss_cc_switch_core_clk status stuck at 'off'" -> -EBUSY ->
+	 * die nsscc yok -> QCA8084 ic MDIO olu -> LAN/WAN yok.
+	 * Calisan v36/REF agacinda 0375 YOK; U-Boot'un biraktigi saatler
+	 * nsscc kritik dallarini besliyor ve mr47be-die-switch calisiyor.
+	 * Paket surucusu tabanli bring-up (0420) dogru sirayla devreye
+	 * alinana kadar bu preinit kapali kalmali. */
 	/* QCA8084 reset (vendor GPL: phy-reset-gpio tlmm 16).
 	 * QCA8084 = 4x 2.5G switch-PHY: LAN PORT1..3 + WAN PHY1.
 	 * AYRI CIP YOK: QCA8084, IPQ53xx SoC'ya entegre (GPL U-Boot

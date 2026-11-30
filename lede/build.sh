@@ -48,6 +48,9 @@ mkdir -p "$TARGET/dts" "$TARGET/image" "$TARGET/ipq53xx/base-files" \
          package/network/mr47be-die-switch \
          feeds/packages/net/mdio-tools/patches
 
+mkdir -p "$TARGET/patches-6.18"
+cp -f "$HERE"/patches/*.patch                 "$TARGET/patches-6.18/"
+
 cp -f "$HERE/$TARGET/config-6.18"              "$TARGET/config-6.18"
 cp -f "$HERE/$TARGET/dts/ipq5332-mr47be-v2.dts" "$TARGET/dts/"
 cp -f "$HERE/$TARGET/image/ipq53xx.mk"          "$TARGET/image/"

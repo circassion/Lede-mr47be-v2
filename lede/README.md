@@ -10,6 +10,7 @@ ImmortalWrt column: same device, same hardware port, different base tree.
 |---|---|
 | `build.sh` | Reproducible build: clone OpenWrt → copy the sources below → pin the feeds → `make defconfig` → `make -j` |
 | `config.seed` | The `.config` the image is built from (target + packages) |
+| `patches/0695-net-ethernet-qualcomm-ppe-resync-edma-rx-rings-after-uboot.patch` | Re-syncs the EDMA Rx ring state after the U-Boot handover — without it Linux reaps phantom Rx descriptors and never receives a frame (measured on the device: `wan`/`lan` RX = 0 while TX worked) |
 | `feeds.conf` / `feeds.lock` | Feed URLs and the pinned feed revisions used by the verified build |
 | `kernel-overrides/drivers/…` | Kernel files that are copied into the prepared kernel tree: QCA8084 PHY, 2.5G SerDes, PCS and the QCA8K clock driver |
 | `package/network/mr47be-die-switch/` | QCA8084 switch-mode bring-up: flips the PHY to switch mode and keeps the DSA path disabled |
@@ -62,6 +63,15 @@ Measured on the device with this tree:
   the QCA8084 registers (`mdio BUS qca` is missing), so the switch-mode
   register write silently fails. The `feeds/packages/net/mdio-tools` entry
   carries the patched `mdio-tools` release that provides it.
+* **The EDMA Rx ring needs an explicit resync.** U-Boot leaves the hardware
+  producer/consumer indices and the Rx interrupt status behind, and the clock-level
+  reset does not clear them. Linux then sees phantom Rx descriptors and never
+  receives a frame. The `0695` patch zeroes the ring indices and clears the ring
+  interrupt status while the rings are disabled.
+* **The `mdio_clk_fixup` preinit stays disabled on this board.** The QCA8084 clock
+  initialisation it performs runs before the `nss_cc_switch_core_clk` probe and
+  starves it (`-EBUSY`), which leaves the QCA8084 MDIO bus unreachable and the
+  Ethernet ports dead. The device tree therefore does not enable it.
 * **The DSA driver is not required.** In this column QCA8386 is handled by the
   upstream `qca8k` driver, so the `mr47be-die.dsa` marker file is not
   installed and the DSA path stays disabled on purpose.
