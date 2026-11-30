@@ -1,0 +1,9 @@
+#!/bin/sh
+# On first boot apply defaults to the present radios (OpenWRT_2G/_5G/_6G,
+# WPA3, channels 5/48/49, 40/80/160 MHz, country BR). For phys that probe late,
+# /etc/hotplug.d/ieee80211/50-mr47be-wifi-defaults takes over.
+. /lib/mr47be-wifi-defaults.sh
+
+mr47be_apply_wifi_defaults || exit 0
+uci -q commit wireless
+exit 0

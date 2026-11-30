@@ -1,0 +1,20 @@
+#!/bin/sh /etc/rc.common
+# Fallback path: if the 'lan' hotplug hook never runs (e.g. netifd is late), apply
+# here. apply protects itself with a single-shot gate ($DONE) and a WORK_MODE check;
+# the primary channel is /etc/hotplug.d/net because rc.d runs after kmodloader.
+START=21
+STOP=90
+
+boot() {
+	start
+}
+
+start() {
+	i=0
+	while [ ! -e /sys/class/net/lan ] && [ $i -lt 30 ]; do i=$(( i + 1 )); sleep 1; done
+	/usr/sbin/mr47be-die-switch apply >/dev/null 2>&1 &
+}
+
+stop() {
+	/usr/sbin/mr47be-die-switch revert >/dev/null 2>&1
+}

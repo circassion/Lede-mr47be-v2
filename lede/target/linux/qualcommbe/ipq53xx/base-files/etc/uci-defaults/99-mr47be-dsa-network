@@ -1,0 +1,72 @@
+#!/bin/sh
+# MR47BE V2 - DSA network defaults.
+#
+# Real netdev map in this image (at boot, BEFORE flip/insmod):
+#   gmac1 -> PPE port@1 (xgmac1) -> UNIPHY0/PCS0 -> 2500base-x -> die port0
+#             WAN face of the factory bypass path: EPHY1 (WAN jack) -> uniphy0 -> xgmac1.
+#   lan   -> PPE port@2 (xgmac2) -> UNIPHY1/PCS1 -> 2500base-x fixed-link
+#             DSA conduit. It is no longer attached to the jack PHY, so it is ALWAYS
+#             carrier=1 (the "lan goes down when LAN1 has no cable" defect is gone).
+#
+# If flip + insmod SUCCEEDS, the service additionally creates these netdevs:
+#   wan lan1 lan2 lan3  (qca8386 DSA user ports = die port1/4/3/2)
+# and dsa_net() moves the 'wan' interface from gmac1 to the DSA port, adds lan1/2/3 to br-lan.
+#
+# The one thing this script must KEEP SMALL: Wi-Fi, SSH and LAN1 must keep working
+# under all conditions. So the only SAFE member of br-lan is 'lan' (conduit);
+# DSA ports are added by the service, but only after they are proven to exist.
+# If DSA never works, the device stays on the bypass-guard behaviour.
+#
+# Old note (test012/038) is obsolete: back then the 'lan' conduit was attached to a
+# PHY (ephy4) and a dead member (lan1/2/3) could lock up netifd.
+
+. /lib/functions.sh
+. /lib/functions/system.sh
+[ -f /lib/functions/system.sh ] && [ "$(board_name)" = "mercusys,mr47be-v2" ] || exit 0
+[ -f /etc/config/network ] || exit 0
+[ -e /sys/class/net/lan ] || exit 0
+
+didx=
+idx=0
+while uci -q get "network.@device[$idx]" >/dev/null 2>&1; do
+	if [ "$(uci -q get "network.@device[$idx].name")" = "br-lan" ]; then
+		didx="$idx"
+		break
+	fi
+	idx=$((idx + 1))
+done
+
+if [ -z "$didx" ]; then
+	uci add network device >/dev/null
+	didx=-1
+	uci set network.@device[-1].name='br-lan'
+	uci set network.@device[-1].type='bridge'
+fi
+
+# Replace ports only with a real netdev: the ONLY member here is 'lan'.
+uci -q delete "network.@device[$didx].ports"
+uci -q add_list "network.@device[$didx].ports=lan"
+uci set network.lan.device='br-lan'
+
+# WAN: the pre-flip path is SoC xgmac1 ('gmac1'). 02_network wrote "wan"; that
+# netdev DOES NOT EXIST until the DSA module is loaded, so the readiness gate
+# collects its internet evidence over gmac1 here. dsa_net() switches to 'wan' on
+# success; on failure this value is restored (bypass WAN behaviour preserved).
+uci -q set network.wan.device='gmac1'
+uci -q set network.wan.ifname='gmac1'
+
+# v13: wan6 must follow the wan interface ('@wan'), never the phantom DSA name
+# 'wan' (that netdev does not exist in bypass mode -> LuCI draws a dead 0 B tile).
+if uci -q get network.wan6 >/dev/null 2>&1; then
+	_d6=$(uci -q get network.wan6.device)
+	case "$_d6" in wan|gmac1|'') uci set network.wan6.device='@wan';; esac
+fi
+
+uci commit network
+
+/etc/init.d/dnsmasq  enable 2>/dev/null || true
+/etc/init.d/uhttpd   enable 2>/dev/null || true
+/etc/init.d/dropbear enable 2>/dev/null || true
+/etc/init.d/firewall enable 2>/dev/null || true
+
+exit 0

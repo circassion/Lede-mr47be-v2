@@ -1,0 +1,12 @@
+#!/bin/sh
+# Earliest userspace hook: start the die flip as soon as the 'lan' conduit appears.
+# This can run before rc.d S21; apply is protected by its own single-shot gate
+# ($DONE), so it never programs twice together with rc.d.
+[ "$ACTION" = add ] || exit 0
+case "$INTERFACE" in
+	lan)
+		( /usr/sbin/mr47be-die-switch apply >/dev/null 2>&1 ) &
+		;;
+esac
+
+exit 0

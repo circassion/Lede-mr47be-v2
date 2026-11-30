@@ -1,0 +1,105 @@
+﻿﻿#!/bin/sh
+# mr47be-wan-diag - MR47BE V2 WAN/PPPoE teşhis (salt-okunur)
+# Kullanım: mr47be-wan-diag > /tmp/diag.txt 2>&1 ; cat /tmp/diag.txt
+
+echo "===== 1. KURULUM / KERNEL ====="
+uname -a
+tr -d '\0' < /proc/device-tree/model 2>/dev/null; echo
+echo "--- bootargs:"; cat /proc/cmdline
+
+echo
+echo "===== 2. NETWORK UCI ====="
+for s in lan wan wan6; do
+	echo "--- network.$s"
+	uci -q show network.$s
+done
+echo "--- device bolumleri:"
+uci -q show network | grep -E "\.device|\.ports|\.macaddr|\.proto|\.ifname"
+
+echo
+echo "===== 3. NETDEV DURUMU (link/mac/traffic) ====="
+for i in /sys/class/net/*; do
+	n=$(basename "$i")
+	c=$(cat "$i/carrier" 2>/dev/null)
+	o=$(cat "$i/operstate" 2>/dev/null)
+	m=$(cat "$i/address" 2>/dev/null)
+	r=$(cat "$i/statistics/rx_packets" 2>/dev/null)
+	t=$(cat "$i/statistics/tx_packets" 2>/dev/null)
+	printf "%-12s carrier=%-3s oper=%-10s mac=%-18s rx=%-10s tx=%-10s\n" "$n" "$c" "$o" "$m" "$r" "$t"
+done
+
+echo
+echo "===== 4. IP ADRES / ROUTE ====="
+ip -4 -br addr
+ip route
+echo "--- default route sayisi:"; ip route | grep -c "^default"
+
+echo
+echo "===== 5. PPPoE / PPP GUNLUGU ====="
+logread 2>/dev/null | grep -iE "pppoe|pppd|ppp0|pppoe-wan" | tail -40
+echo "--- ppp netdev var mi:"
+ls /sys/class/net/ 2>/dev/null | grep -E "ppp|pppoe" || echo "(ppp netdev yok)"
+
+echo
+echo "===== 6. CANLI WAN PHY1 TX (PADI cikiyor mu?) ====="
+echo "--- 8 saniye, 2 aralikla PHY1 TX sayaci:"
+for i in 1 2 3 4 5; do
+	t=$(mdio 90000.mdio-1 mmd 1:7 raw 0x802e 2 2>/dev/null | awk '{x=$NF} END{print x}')
+	r=$(mdio 90000.mdio-1 mmd 1:7 raw 0x8029 1 2>/dev/null | awk '{x=$NF} END{print x}')
+	echo "  $(date +%T) phy1_tx=$t phy1_rx=$r"
+	sleep 2
+done
+echo "--- wan rx/tx sayaci (kontrol):"
+for i in 1 2 3; do
+	echo "  $(date +%T) gmac1 rx=$(cat /sys/class/net/wan/statistics/rx_packets 2>/dev/null) tx=$(cat /sys/class/net/wan/statistics/tx_packets 2>/dev/null)"
+	sleep 2
+done
+
+echo
+echo "===== 7. SWITCH (QCA8386) DURUMU ====="
+echo "--- die-switch status:"
+/usr/sbin/mr47be-die-switch status 2>/dev/null | tail -5
+echo "--- mdio phy link (1=WAN 2=LAN3 3=LAN2 4=LAN1):"
+for p in 1 2 3 4; do
+	l=$(mdio 90000.mdio-1 phy $p raw 1 2>/dev/null | awk '{x=$NF} END{print x}')
+	echo "  phy$p BMSR=$l"
+done
+echo "--- switch ACL registerlari (R16/M16/A4/A8):"
+for r in 58010 59010 5a004 5a008; do
+	echo "  0x$r = $(mdio 90000.mdio-1 phy 20 raw $r 2>/dev/null)"
+done
+
+echo
+echo "===== 8. TP_DATA MAC (stok MAC kaynagi) ====="
+mtdnum=$(awk '/tp_data/ {gsub(":","",$1); print $1; exit}' /proc/mtd 2>/dev/null)
+echo "tp_data mtd=$mtdnum"
+if [ -n "$mtdnum" ]; then
+	[ -e /dev/ubi1 ] || ubiattach -m "$mtdnum" -d 1 >/dev/null 2>&1
+	mkdir -p /tmp/.tpd
+	mount -t ubifs -o ro ubi1:tp_data /tmp/.tpd 2>/dev/null && {
+		ls -l /tmp/.tpd
+		echo "--- default-mac:"
+		od -An -tx1 -N6 /tmp/.tpd/default-mac 2>/dev/null
+		umount /tmp/.tpd 2>/dev/null
+	}
+	rmdir /tmp/.tpd 2>/dev/null
+fi
+
+echo
+echo "===== 9. ART MAC (0:art) ====="
+grep art /proc/mtd
+echo "--- mtd_get_mac_binary:"
+mtd_get_mac_binary "0:art" 0x0 2>/dev/null || echo "(okunamadı)"
+
+echo
+echo "===== 10. LAN YOLU (bridge uyeleri) ====="
+bridge link show 2>/dev/null | head -20
+echo "--- br-lan uyeleri:"
+ls /sys/class/net/br-lan/brif 2>/dev/null
+
+echo
+echo "===== 11. DIE-SWITCH LOG (son 40) ====="
+tail -40 /tmp/mr47be-die.log 2>/dev/null || echo "(log yok)"
+
+echo
+echo "===== Bitti ====="

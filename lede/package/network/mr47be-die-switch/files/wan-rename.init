@@ -1,0 +1,34 @@
+#!/bin/sh /etc/rc.common
+# v25: the SoC WAN MAC is probed as "gmac1".  Rename it to "wan" before netifd
+# (START=20) so ifconfig/LuCI/forums show the expected name.  If the rename
+# cannot be done, network.wan.device is kept as gmac1 and the WAN still works.
+START=19
+STOP=10
+
+boot() {
+	[ -e /sys/class/net/gmac1 ] || return 0
+	if [ -e /sys/class/net/wan ]; then
+		echo "wan-rename: 'wan' already exists -> keeping gmac1" > /dev/kmsg 2>/dev/null
+		return 0
+	fi
+	ip link set dev gmac1 down 2>/dev/null
+	_dev=gmac1
+	if ip link set dev gmac1 name wan 2>/dev/null; then
+		_dev=wan
+		echo "wan-rename: gmac1 -> wan" > /dev/kmsg 2>/dev/null
+	else
+		echo "wan-rename: rename failed -> staying on gmac1" > /dev/kmsg 2>/dev/null
+	fi
+	if uci -q get network.wan >/dev/null 2>&1; then
+		case "$(uci -q get network.wan.device)" in
+			gmac1|wan|'')
+				uci set network.wan.device="$_dev" >/dev/null
+				uci -q set network.wan.ifname="$_dev" >/dev/null
+				uci commit network >/dev/null 2>&1
+				;;
+		esac
+	fi
+	return 0
+}
+
+start() { boot; }

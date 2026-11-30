@@ -1,0 +1,19 @@
+#!/bin/sh
+# After 10-wifi-detect generates the wifi-device sections for a new phy
+# (same add event, in name order), apply the MR47BE defaults.
+# Works for every phy, including the late-probing AHB 2.4 GHz.
+[ "$ACTION" = "add" ] || exit 0
+
+. /lib/mr47be-wifi-defaults.sh
+
+mr47be_apply_wifi_defaults || exit 0
+uci -q commit wireless
+logger -t mr47be-wifi "default wireless settings applied"
+
+(
+	sleep 2
+	ubus call network reload >/dev/null 2>&1
+	[ -n "$DEVICENAME" ] && ubus call network.wireless up "{\"device\":\"$DEVICENAME\"}" >/dev/null 2>&1
+) &
+
+exit 0

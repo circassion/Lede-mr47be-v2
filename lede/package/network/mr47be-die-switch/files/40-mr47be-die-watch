@@ -1,0 +1,15 @@
+#!/bin/sh
+# WAN event-driven watchdog hook.
+# After a PHY flap the WAN die port1 face loses sync: link UP, carrier=1, but
+# die port1 tx=0/rx=0 -> DHCP never completes, no route/IPv4.
+# netifd emits a hotplug event for wan on this flap; arm the watchdog here.
+# `arm` starts a detached (setsid) watch process and returns immediately, so
+# netifd is not blocked. The watchdog is guarded by a single-instance gate
+# ($WATCHF + /proc/PID).
+[ "$INTERFACE" = wan ] || exit 0
+case "$ACTION" in
+	ifup|ifdown|up|down) ;;
+	*) exit 0 ;;
+esac
+/usr/sbin/mr47be-die-switch arm >/dev/null 2>&1
+exit 0

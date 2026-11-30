@@ -1,0 +1,5 @@
+# Feeds pinned to the revisions used by the verified build.
+packages https://github.com/coolsnowwolf/packages.git 8624a19a1d9e6794df8b541f05354b9ab6520d98
+luci https://github.com/coolsnowwolf/luci.git a1ce24035041e24f84ccc9f66336f29b70f2e34c
+routing https://github.com/coolsnowwolf/routing.git 2d0f967bd6bd95d4c0d3c330e4713e79d75b4c54
+telephony https://github.com/coolsnowwolf/telephony.git d3bcb153813b1ff34b3dd0f1bf0dc913984f2921

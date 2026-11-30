@@ -1,0 +1,56 @@
+#!/bin/sh
+# MR47BE V2 - v27 WAN config migration (runs once after sysupgrade).
+#
+# v27 notes:
+#  - The WAN netdev is probed by the kernel as "gmac1" and is renamed to "wan"
+#    by /etc/init.d/wan-rename (START=19).  Every consumer must therefore use
+#    the name "wan"; the old "gmac1" leftovers made LuCI draw a phantom
+#    "gmac1" port with 0 B and left the WAN LED trigger dangling.
+#  - wan6 follows the wan interface ('@wan'), never a hard netdev name.
+#  - /etc/board-base.json is NOT rewritten here.  It is generated at image
+#    build time from /etc/board.d/* (01_leds/02_network) and already carries
+#    the correct "wan" device.  The v13 hack that rewrote
+#    '"device": "wan"' -> '"device": "gmac1"' is gone: it was the reason the
+#    WAN port showed up as a dead gmac1 tile in LuCI.
+
+. /lib/functions.sh
+. /lib/functions/system.sh
+[ -f /lib/functions/system.sh ] && [ "$(board_name)" = "mercusys,mr47be-v2" ] || exit 0
+[ -f /etc/config/network ] || exit 0
+
+_changed=0
+
+# 1) wan6 must follow the wan interface ('@wan'), never a hard netdev name.
+if uci -q get network.wan6 >/dev/null 2>&1; then
+	_d6=$(uci -q get network.wan6.device)
+	case "$_d6" in
+	wan|gmac1|'')
+		uci set network.wan6.device='@wan'
+		_changed=1
+		;;
+	esac
+fi
+
+# 2) A wan section resurrected by older builds without proto and without an
+#    address is dead weight - remove it (same rule as v13).
+if uci -q get network.wan >/dev/null 2>&1; then
+	_p=$(uci -q get network.wan.proto)
+	_ip=$(uci -q get network.wan.ipaddr)
+	if [ -z "$_p" ] && [ -z "$_ip" ]; then
+		_d=$(uci -q get network.wan.device)
+		case "$_d" in
+		wan|gmac1|'')
+			uci delete network.wan
+			_changed=1
+			;;
+		esac
+	fi
+fi
+
+# 3) The final WAN device name is decided by /etc/init.d/wan-rename: it knows
+#    whether the gmac1 -> wan rename actually succeeded, so we do not hardcode
+#    it here.
+
+[ "$_changed" = 1 ] && uci commit network
+
+exit 0

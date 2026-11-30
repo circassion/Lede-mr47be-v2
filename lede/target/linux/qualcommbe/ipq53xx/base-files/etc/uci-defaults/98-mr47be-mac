@@ -1,0 +1,90 @@
+#!/bin/sh
+# MR47BE V2: in the stock firmware the MAC is kept only in the 'default-mac'
+# file (6 raw bytes) inside the tp_data UBIFS. ART 0x0 is empty (FF).
+# This script reads it once and writes it to UCI; if it cannot read, it exits 1
+# and stays in uci-defaults, retrying on the next boot.
+
+. /lib/functions.sh
+. /lib/functions/system.sh
+[ "$(board_name)" = "mercusys,mr47be-v2" ] || exit 0
+
+
+valid_mac() {
+	case "$1" in
+	""|00:00:00:00:00:00|ff:ff:ff:ff:ff:ff) return 1 ;;
+	[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f])
+		return 0 ;;
+	esac
+	return 1
+}
+
+mac=$(uci -q get network.wan.macaddr)
+valid_mac "$mac" && exit 0
+
+mtdnum=
+while read -r dev size erase name; do
+	case "$name" in
+	*tp_data*) mtdnum=${dev#mtd}; mtdnum=${mtdnum%:}; break ;;
+	esac
+done < /proc/mtd
+[ -n "$mtdnum" ] || exit 1
+
+attached=0
+if [ ! -e /dev/ubi1 ]; then
+	ubiattach -m "$mtdnum" -d 1 >/dev/null 2>&1 && attached=1
+fi
+
+mnt=/tmp/.tp_data
+mkdir -p "$mnt"
+if ! mount -t ubifs -o ro ubi1:tp_data "$mnt" >/dev/null 2>&1; then
+	mount -t ubifs ubi1:tp_data "$mnt" >/dev/null 2>&1 || {
+		umount "$mnt" 2>/dev/null
+		[ "$attached" = 1 ] && ubidetach -d 1 >/dev/null 2>&1
+		rmdir "$mnt" 2>/dev/null
+		exit 1
+	}
+fi
+
+if [ -s "$mnt/default-mac" ]; then
+	# v16: busybox 'od' is NOT built into this image -> use hexdump (present),
+	# keep 'od' as a fallback for other builds.
+	mac=$(hexdump -v -e "1/1 \"%02x\" " -n 6 "$mnt/default-mac" 2>/dev/null | tr -d ' \n' | sed 's/../&:/g; s/:$//')
+	[ -z "$mac" ] && mac=$(od -An -tx1 -N6 "$mnt/default-mac" 2>/dev/null | tr -d ' \n' | sed 's/../&:/g; s/:$//')
+fi
+
+umount "$mnt" 2>/dev/null
+[ "$attached" = 1 ] && ubidetach -d 1 >/dev/null 2>&1
+rmdir "$mnt" 2>/dev/null
+
+valid_mac "$mac" || exit 1
+
+lan_mac=$(macaddr_add "$mac" 1)
+
+[ -n "$(uci -q get network.wan)" ] && uci set network.wan.macaddr="$mac"
+[ -n "$(uci -q get network.lan)" ] && uci set network.lan.macaddr="$lan_mac"
+
+# v16: also push the MAC onto the device itself (gmac1 for the WAN path), so
+# the PPPoE client uses the stock MAC even before netifd applies the option.
+_wd=$(uci -q get network.wan.device)
+case "$_wd" in
+gmac1|wan|eth1|eth2|'') ;;
+*) _wd="" ;;
+esac
+if [ -n "$_wd" ] && [ -e "/sys/class/net/$_wd" ]; then
+	ip link set dev "$_wd" down 2>/dev/null
+	ip link set dev "$_wd" address "$mac" 2>/dev/null
+	ip link set dev "$_wd" up 2>/dev/null
+fi
+
+idx=0
+while uci -q get "network.@device[$idx]" >/dev/null 2>&1; do
+	case "$(uci -q get "network.@device[$idx].name")" in
+	wan) uci set "network.@device[$idx].macaddr=$mac" ;;
+	lan|br-lan) uci set "network.@device[$idx].macaddr=$lan_mac" ;;
+	esac
+	idx=$((idx + 1))
+done
+
+uci commit network
+
+exit 0

@@ -1,0 +1,103 @@
+--- a/src/mdio/Makefile.am
++++ b/src/mdio/Makefile.am
+@@ -9,6 +9,7 @@
+ 	paged-phy.c \
+ 	phy.c \
+ 	print-phy.c \
++	qca.c \
+ 	xrs.c
+ 
+ EXTRA_DIST = cmds.ld
+--- a/src/mdio/qca.c
++++ b/src/mdio/qca.c
+@@ -0,0 +1,90 @@
++#include <errno.h>
++#include <inttypes.h>
++#include <stdio.h>
++#include <stdlib.h>
++
++#include "mdio.h"
++
++struct qca_result {
++	bool received;
++};
++
++static int parse_u32(const char *text, uint32_t *value)
++{
++	char *end;
++	unsigned long long parsed;
++
++	if (!text[0] || text[0] == '-')
++		return 1;
++	errno = 0;
++	parsed = strtoull(text, &end, 0);
++	if (errno || *end || parsed > UINT32_MAX)
++		return 1;
++	*value = parsed;
++	return 0;
++}
++
++static int qca_result_cb(uint32_t *data, int len, int err, void *arg)
++{
++	struct qca_result *result = arg;
++	uint32_t value;
++
++	if (err || len != 2 || result->received)
++		return 1;
++	result->received = true;
++	value = (data[0] & 0xffff) | ((data[1] & 0xffff) << 16);
++	printf("0x%08" PRIx32 "\n", value);
++	return 0;
++}
++
++static int qca_exec(const char *bus, int argc, char **argv)
++{
++	struct mdio_nl_insn insns[15];
++	struct mdio_prog prog;
++	struct qca_result result = { 0 };
++	uint32_t address, value = 0, clear = 0;
++	unsigned int page_dev, page_reg, page, data_dev, data_reg;
++	int count = 0, ret;
++
++	if (argc < 1 || argc > 3 || parse_u32(argv[0], &address) ||
++	    (address & 3) || (argc >= 2 && parse_u32(argv[1], &value)) ||
++	    (argc == 3 && (parse_u32(argv[2], &clear) || (value & ~clear)))) {
++		fprintf(stderr, "Usage: mdio BUS qca ADDRESS [VALUE [CLEAR_MASK]] (aligned u32)\n");
++		return 1;
++	}
++	page_dev = 24 + ((address >> 29) & 7);
++	page_reg = (address >> 24) & 31;
++	page = (address >> 8) & 0xffff;
++	data_dev = 16 + ((address >> 5) & 7);
++	data_reg = address & 0x1c;
++	insns[count++] = INSN(WRITE, IMM(page_dev), IMM(page_reg), IMM(page));
++	if (argc == 3) {
++		insns[count++] = INSN(READ, IMM(data_dev), IMM(data_reg), REG(0));
++		insns[count++] = INSN(READ, IMM(data_dev), IMM(data_reg | 2), REG(1));
++		insns[count++] = INSN(AND, REG(0), IMM(~clear), REG(2));
++		insns[count++] = INSN(AND, REG(1), IMM(~(clear >> 16)), REG(3));
++		insns[count++] = INSN(OR, REG(2), IMM(value), REG(2));
++		insns[count++] = INSN(OR, REG(3), IMM(value >> 16), REG(3));
++		insns[count++] = INSN(JNE, REG(0), REG(2), IMM(1));
++		insns[count++] = INSN(JEQ, REG(1), REG(3), IMM(2));
++		insns[count++] = INSN(WRITE, IMM(data_dev), IMM(data_reg), REG(2));
++		insns[count++] = INSN(WRITE, IMM(data_dev), IMM(data_reg | 2), REG(3));
++	} else if (argc == 2) {
++		insns[count++] = INSN(WRITE, IMM(data_dev), IMM(data_reg), IMM(value));
++		insns[count++] = INSN(WRITE, IMM(data_dev), IMM(data_reg | 2), IMM(value >> 16));
++	}
++	insns[count++] = INSN(READ, IMM(data_dev), IMM(data_reg), REG(0));
++	insns[count++] = INSN(READ, IMM(data_dev), IMM(data_reg | 2), REG(1));
++	insns[count++] = INSN(EMIT, REG(0), 0, 0);
++	insns[count++] = INSN(EMIT, REG(1), 0, 0);
++	prog.insns = insns;
++	prog.len = count;
++	ret = mdio_xfer(bus, &prog, qca_result_cb, &result);
++	if (ret || !result.received) {
++		fprintf(stderr, "QCA transaction failed (%d)\n", ret);
++		return 1;
++	}
++	return 0;
++}
++
++DEFINE_CMD("qca", qca_exec);

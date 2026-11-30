@@ -1,0 +1,35 @@
+#
+# Copyright (C) 2015 OpenWrt.org
+#
+
+. /lib/functions/uci-defaults.sh
+
+board_config_update
+
+board=$(board_name)
+
+case "$board" in
+ubnt,u7-pro-xgs)
+	ucidef_set_led_wlan "wifi" "wifi" "blue:wlan" "phy0radio"
+	;;
+mercusys,mr47be-v2)
+	# v28: port LED'leri per-port link/activity bilgisiyle
+	# /etc/init.d/mr47be_led servisi tarafindan suruluyor.
+	# DSA profili kapali oldugu icin 'lan'/'wan' netdev trigger'i port
+	# bazli link vermiyor ve LAN3 bridge aktivitesiyle piri piriyordu;
+	# bu yuzden port LED'leri trigger'siz (none) varsayilan duruma
+	# alindi. lan3 varsayilan acik birakilir: servis calismazsa bile
+	# LED kaybolmaz (servis baglanti varsa kapatir, trafikte kirpar).
+	# Guc LED'i (sys_green/sys_orange) davranisi degistirilmedi.
+	ucidef_set_led_default "wan" "WAN" "wan" "0"
+	ucidef_set_led_default "lan1" "LAN1" "lan1" "0"
+	ucidef_set_led_default "lan2" "LAN2" "lan2" "0"
+	ucidef_set_led_default "lan3" "LAN3" "lan3" "1"
+	ucidef_set_led_default "power" "POWER" "sys_green" "1"
+	ucidef_set_led_default "power_orange" "POWER_ORANGE" "sys_orange" "0"
+	;;
+esac
+
+board_config_flush
+
+exit 0

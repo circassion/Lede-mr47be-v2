@@ -1,0 +1,2 @@
+DSA profile flag: after the flip bring-up the service insmods qca8386.ko.
+If removed (or the package is uninstalled) the script stays on the bypass-guard path.
