@@ -1,6 +1,6 @@
-# MERCUSYS MR47BE V2 BE9300 — **OpenWrt master** (Lede column)
+# MERCUSYS MR47BE V2 BE9300 — LEDE R26.12.1 - 6.18.62
 
-**OpenWrt master port for the Mercusys MR47BE V2 (Qualcomm IPQ5332 · Wi-Fi 7)**
+**LEDE R26.12.1  port for the Mercusys MR47BE V2 (Qualcomm IPQ5332 · Wi-Fi 7)**
 
 > **Status:** 🟢 Verified on hardware — WAN, LAN1–LAN3 and the Wi-Fi 5/6 GHz
 > radios are up, and the QCA8084 PHY is confirmed in switch mode
@@ -41,11 +41,11 @@
 
 ---
 
-MERCUSYS MR47BE V2 (5GHz - 6GHz Wi-Fi 7). OpenWrt (snapshots)
+MERCUSYS MR47BE V2 (5GHz - 6GHz Wi-Fi 7). LEDE R26.12.1 
 
 | | |
 |--------------------|----------------------------------------------------|
-| **Kernel**         | 6.18.39/44/52/54/55/60/62 (OpenWrt qualcommbe LTS) |
+| **Kernel**         | 6.18.62 (LEDE R26.12.1 )                           |
 | **Target / Board** | `qualcommbe/ipq53xx` / `mercusys_mr47be-v2`        |
 | **Boot**           | Unsigned FIT, `config@mi01.6` → U-Boot RAM-boot OK |
 | **LED / Button**   | gpio-leds + gpio-keys (reset)                      |
