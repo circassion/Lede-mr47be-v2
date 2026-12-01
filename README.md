@@ -13,7 +13,11 @@
 
 <img width="1918" height="871" alt="resim" src="https://github.com/user-attachments/assets/73852167-ac46-4ccf-8369-a134ea825907" />
 
-
+| Band | SSID | Channel | Channel width | Key |
+|---|---|---|---|---|
+| 2.4 GHz | `MercuWRT_2G` | 5 | 40 MHz | `12345678` |
+| 5 GHz | `MercuWRT_5G` | 48 | 80 MHz | `12345678` |
+| 6 GHz | `MercuWRT_6G` | 49 | 160 MHz | `12345678` |
 
 🎯  Current Status 
 
