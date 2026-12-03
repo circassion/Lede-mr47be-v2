@@ -11,7 +11,11 @@
         MERCUSYS MR47BE V2 (2.4 GHz - 5GHz - 6GHz Wi-Fi 7). OpenWrt (snapshots)
         "Default login IP is 192.168.5.1, password is password" 
 
+v400
 <img width="1918" height="871" alt="resim" src="https://github.com/user-attachments/assets/73852167-ac46-4ccf-8369-a134ea825907" />
+
+v401
+<img width="1907" height="871" alt="resim" src="https://github.com/user-attachments/assets/2775a2b5-3c9d-4ad1-a65f-acbbdf2c279a" />
 
 | Band | SSID | Channel | Channel width | Key |
 |---|---|---|---|---|
