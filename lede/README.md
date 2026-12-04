@@ -37,9 +37,13 @@ cd Lede-mr47be-v2
 Output lands in `lede-mr47be/bin/targets/qualcommbe/ipq53xx/`.
 
 `BASE_COMMIT` can be set to pin the base tree to a specific LEDE commit. LEDE
-does not tag its releases, so the default is the `master` commit closest to the
-verified build (`dc663105…`). `VERSION_NUMBER` and `VERSION_CODE` default to
-`24.10.5` and `R26.12.1`.
+does not tag its releases, and the verified tree has no git metadata
+(`version.buildinfo` says `unknown`), so the default is the last `master`
+commit that still carries **Linux 6.18.62** — the kernel of the released
+image (`d4dca1c7…`; the next commit bumps the tree to 6.18.64). The core
+files of that commit match the verified tree byte for byte, apart from the
+`REVISION` line this recipe sets itself. `VERSION_NUMBER` and `VERSION_CODE`
+default to `24.10.5` and `R26.12.1`.
 
 ## Verified behaviour
 

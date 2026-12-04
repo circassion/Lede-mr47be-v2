@@ -14,9 +14,11 @@
 set -euo pipefail
 
 OPENWRT_REPO="${OPENWRT_REPO:-https://github.com/coolsnowwolf/lede.git}"
-# LEDE does not tag its releases.  This is the master commit closest to the
-# tree that produced the verified image.
-BASE_COMMIT="${BASE_COMMIT:-dc66310547ae96ff36a80c6df404f6bb7a1af6a4}"
+# LEDE does not tag its releases and the verified tree carries no git metadata
+# (its version.buildinfo says "unknown").  This is the last master commit that
+# still carries Linux 6.18.62, the kernel of the released image; the next
+# commit bumps the tree to 6.18.64.
+BASE_COMMIT="${BASE_COMMIT:-d4dca1c7bc996e85747c9eedc66a541499a14876}"
 WORK="${WORK:-$PWD/lede-mr47be}"
 JOBS="${JOBS:-$(nproc)}"
 VERSION_NUMBER="${VERSION_NUMBER:-24.10.5}"
