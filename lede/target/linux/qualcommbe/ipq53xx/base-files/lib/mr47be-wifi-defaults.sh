@@ -33,9 +33,9 @@ mr47be_apply_wifi_defaults() {
 		[ "$(uci -q get "wireless.$dev.mr47be_defaults")" = "1" ] && continue
 		band="$(uci -q get "wireless.$dev.band")"
 		case "$band" in
-		2g) ssid='OpenWRT_2G'; ch='5';  ht='EHT40'  ;;
-		5g) ssid='OpenWRT_5G'; ch='48'; ht='EHT80'  ;;
-		6g) ssid='OpenWRT_6G'; ch='49'; ht='EHT160' ;;
+		2g) ssid='MercuWRT_2G'; ch='5';  ht='EHT40'  ;;
+		5g) ssid='MercuWRT_5G'; ch='48'; ht='EHT80'  ;;
+		6g) ssid='MercuWRT_6G'; ch='49'; ht='EHT160' ;;
 		*) continue ;;
 		esac
 

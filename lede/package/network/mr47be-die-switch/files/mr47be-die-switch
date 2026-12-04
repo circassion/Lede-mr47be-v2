@@ -234,6 +234,26 @@ lk_fix(){
   [ -n "$_fx" ] && log "LK-FIX uygulandi:$_fx"
   return 0; }
 
+sgmii_rebind(){ # v28: a PHY1 reset (BMCR 0x8000) tears down the PHY1 <->
+  # switch-port1 SGMII binding.  The copper link comes back (BMSR/reg17 look
+  # healthy, carrier=1) but the die never transmits on p1 again, so DHCP/PPPoE
+  # stall with p1_tx frozen.  The boot flip establishes this binding once; after
+  # any later PHY1 reset it must be re-established.  Measured: proto switch
+  # dhcp -> pppoe dropped p1_tx 1554 -> 2 and the session never came up.
+  _sb=$(todec "$(mmdr $UPHY $UMODE)")
+  if [ -n "$_sb" ]; then
+    mmdw $UPHY $UMODE "$(printf 0x%04x $(( (_sb & ~0xc30) | 0x0820 )))"
+    log "SGMII-REBIND 11b: before=$(printf 0x%04x $_sb) now=$(mmdr $UPHY $UMODE)"
+  fi
+  _sf=$(todec "$(mmdr $UPHY $UFUNC)")
+  if [ -n "$_sf" ]; then
+    mmdw $UPHY $UFUNC "$(printf 0x%04x $(( _sf & ~UFUNC_RST )))"; sleep 1
+    mmdw $UPHY $UFUNC "$(printf 0x%04x $(( _sf | UFUNC_RST )))"
+    log "SGMII-REBIND FNC: before=$(printf 0x%04x $_sf) now=$(mmdr $UPHY $UFUNC)"
+  fi
+  sw_rmw $MUX 0x3 0x3
+  sleep 2; }
+
 wan_reset(){
   log "WAN-RESET BASLADI: BMCR=$(mdio "$BUS" phy 1 raw 0 2>/dev/null) BMSR=$(mdio "$BUS" phy 1 raw 1 2>/dev/null) p1_tx=$(ephytx)"
   mdio "$BUS" phy 1 raw 0 0x8000 >/dev/null 2>&1
@@ -245,6 +265,7 @@ wan_reset(){
     _i=$(( _i + 1 )); sleep 2
   done
   sleep 4
+  sgmii_rebind
   log "WAN-RESET SONU: link=$(phyclink 1) BMCR=$(mdio "$BUS" phy 1 raw 0 2>/dev/null) BMSR=$(mdio "$BUS" phy 1 raw 1 2>/dev/null) p1_tx=$(ephytx) bekleme=$(( _i * 2 ))sn"
 }
 
@@ -557,17 +578,22 @@ rate_pass(){ # ONE pass: scan 4 ports, write only the direction whose RATE misma
   done
   RATE_STATE="$_rt_msg"; }
 
-serdes_fix(){ # v20: QCA8084 SerDes 0x05 can latch 0x0180 after a
+serdes_fix(){ # v20/v28: QCA8084 SerDes 0x05 can latch 0x0180 after a
   # 2500base-x <-> sgmii renegotiation (cable replug / speed change). The MAC
   # then reports link up but passes no frames, so PPPoE/DHCP stall forever.
-  # Only touch it at 1G and only for the known stuck value.
-  [ "$(cat /sys/class/net/$(_wdev)/speed 2>/dev/null)" = "1000" ] || return 1
+  # v28: the old guard required a 1000 Mb/s CPU link, but on this board the CPU
+  # link is the fixed 2500base-x trunk, so the repair never ran here at all
+  # (measured: phy5 0x18 stuck at 0x0180 with p1_tx frozen). Accept both rates.
+  case "$(cat /sys/class/net/$(_wdev)/speed 2>/dev/null)" in 1000|2500) ;; *) return 1;; esac
   _sv=$(mdio "$BUS" phy 0x05 0x18 2>/dev/null) || return 1
   _sv=$(printf '%s' "$_sv" | awk '{print $NF}')
   case "$_sv" in 0x0180|0x180) ;; *) return 1;; esac
   mdio "$BUS" phy 0x05 0x18 0x0080 >/dev/null 2>&1
-  mdio "$BUS" phy 0x05 0x00 0x1340 >/dev/null 2>&1
-  log "SERDES-FIX: 0x05 reg0x18 0x0180 -> 0x0080 (reg0x00=0x1340)"
+  sleep 1
+  _sr=$(mdio "$BUS" phy 0x05 0x18 2>/dev/null | awk '{print $NF}')
+  log "SERDES-FIX: 0x05 reg0x18 0x0180 -> 0x0080 (readback=${_sr:-?})"
+  # 0x1340 is deliberately NOT written here: that write locks the QCA8084 on
+  # this board (measured). The watchdog retries the 0x0080 clear on next pass.
   return 0; }
 
 watch_wan(){

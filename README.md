@@ -2,16 +2,16 @@
 
 **LEDE R26.12.1  port for the Mercusys MR47BE V2 (Qualcomm IPQ5332 · Wi-Fi 7)**
 
-> **Status:** 🟢 Verified on hardware — WAN, LAN1–LAN3 and the Wi-Fi 5/6 GHz
+> **Status:** 🟢 Verified on hardware — WAN, LAN1–LAN3 and the Wi-Fi 2.4/5/6 GHz
 > radios are up, and the QCA8084 PHY is confirmed in switch mode
 > (`mdio … qca 0xc90f030` → `0x00000010`).
 > Keep the UART/U-Boot recovery procedure at hand before flashing.
 
 ---
-        MERCUSYS MR47BE V2 (2.4 GHz - 5GHz - 6GHz Wi-Fi 7). OpenWrt (snapshots)
-        "Default login IP is 192.168.5.1, password is password" 
+        MERCUSYS MR47BE V2 (2.4 GHz - 5GHz - 6GHz Wi-Fi 7). LEDE R26.12.1
+        Default login: 192.168.5.1 (root, empty password)
 
-v400
+v401
 <img width="1918" height="871" alt="resim" src="https://github.com/user-attachments/assets/73852167-ac46-4ccf-8369-a134ea825907" />
 
 v401
@@ -258,16 +258,17 @@ Warning
 ## 🔨 Build from source
 
 The image is reproducible from the sources, `config.seed` and pinned feeds in
-[`lede/`](build/README.md):
+[`lede/`](lede/README.md). The recipe builds on LEDE R26.12.1
+(`coolsnowwolf/lede`, kernel 6.18.62, opkg):
 
 ```sh
 git clone https://github.com/circassion/Lede-mr47be-v2.git
-cd openwrt-mr47be-v2
+cd Lede-mr47be-v2
 ./lede/build.sh
 ```
 
 Vendor Wi-Fi firmware and the stock 1.1.11 transition payload are not
-distributed; see [build/README.md](build/README.md) for details.
+distributed; see [lede/README.md](lede/README.md) for details.
 
 ---
 

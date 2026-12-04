@@ -5,9 +5,6 @@
 #     /etc/board.json still named the WAN device "gmac1", so LuCI drew a
 #     phantom "gmac1" port with 0 B and the WAN LED trigger pointed at a
 #     device that no longer exists.  Migrate every board JSON copy in place.
-#  2) upstream OpenWrt does not publish a target feed for qualcommbe/ipq53xx,
-#     so "apk update" always ended with a 404 (wget error 8).  Drop that line
-#     from the apk repository list; the arch feed stays.
 #
 # /etc/board.json is a symlink to /tmp/sysinfo/board.json (a copy of
 # /etc/board-base.json), so the runtime copy is the one LuCI/rpcd reads.
@@ -33,14 +30,6 @@ boot() {
 			_patch_board_json /etc/board.json
 		fi
 	fi
-
-	# apk: drop the 404 target feed, keep the arch feed
-	for _f in /etc/apk/repositories.d/distfeeds.list /etc/apk/repositories; do
-		[ -f "$_f" ] || continue
-		grep -q 'targets/qualcommbe/ipq53xx' "$_f" 2>/dev/null || continue
-		sed -i '\#/targets/qualcommbe/ipq53xx/#d' "$_f"
-		echo "mr47be-polish: removed 404 target feed ($_f)" > /dev/kmsg 2>/dev/null
-	done
 
 	return 0
 }

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
-# Reproducible build for the Mercusys MR47BE V2 (IPQ5332) — OpenWrt master (Lede).
+# Reproducible build for the Mercusys MR47BE V2 (IPQ5332) on LEDE R26.12.1.
 #
-# The image is built from the OpenWrt master tree with the MR47BE sources
-# that live in this directory.
+# Base tree: coolsnowwolf/lede (the LEDE/Lean tree), kernel 6.18.62, opkg.
+# This directory holds the device port; the script clones the base tree,
+# overlays the port, pins the feeds and builds the image.
 #
 # Usage:
 #   ./lede/build.sh
@@ -12,12 +13,14 @@
 #
 set -euo pipefail
 
-OPENWRT_REPO="${OPENWRT_REPO:-https://github.com/openwrt/openwrt.git}"
-BASE_COMMIT="${BASE_COMMIT:-}"          # empty = current master
-WORK="${WORK:-$PWD/openwrt-mr47be}"
+OPENWRT_REPO="${OPENWRT_REPO:-https://github.com/coolsnowwolf/lede.git}"
+# LEDE does not tag its releases.  This is the master commit closest to the
+# tree that produced the verified image.
+BASE_COMMIT="${BASE_COMMIT:-dc66310547ae96ff36a80c6df404f6bb7a1af6a4}"
+WORK="${WORK:-$PWD/lede-mr47be}"
 JOBS="${JOBS:-$(nproc)}"
-VERSION_NUMBER="${VERSION_NUMBER:-v400}"
-VERSION_CODE="${VERSION_CODE:-mr47be-V2}"
+VERSION_NUMBER="${VERSION_NUMBER:-24.10.5}"
+VERSION_CODE="${VERSION_CODE:-R26.12.1}"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET="target/linux/qualcommbe"
@@ -26,35 +29,35 @@ log() { printf '\n==> %s\n' "$*"; }
 
 # ---------------------------------------------------------------- 1) agac
 if [ ! -d "$WORK/.git" ]; then
-	log "OpenWrt klonlaniyor: $WORK"
+	log "LEDE agaci klonlaniyor: $WORK"
 	git clone --filter=blob:none "$OPENWRT_REPO" "$WORK"
 fi
 
 cd "$WORK"
-if [ -n "$BASE_COMMIT" ]; then
-	log "Pinned commit'e geciliyor: $BASE_COMMIT"
-	git fetch origin "$BASE_COMMIT" 2>/dev/null || true
-	git checkout --detach "$BASE_COMMIT"
-else
-	log "OpenWrt master kullaniliyor"
-	git fetch origin master
-	git checkout master
-	git pull --ff-only || true
-fi
+log "Pinned commit'e geciliyor: $BASE_COMMIT"
+git fetch origin "$BASE_COMMIT" 2>/dev/null || true
+git checkout --detach "$BASE_COMMIT"
+
+# LEDE master ships with REVISION commented out; the verified image uses the
+# R26.12.1 revision string.
+sed -i 's|^# REVISION:=x|REVISION:=R26.12.1|' include/version.mk
 
 # ------------------------------------------------- 2) MR47BE dosyalari
 log "MR47BE dosyalari kopyalaniyor"
 mkdir -p "$TARGET/dts" "$TARGET/image" "$TARGET/ipq53xx/base-files" \
-         package/network/mr47be-die-switch \
-         feeds/packages/net/mdio-tools/patches
+         package/network/mr47be-die-switch
 
 mkdir -p "$TARGET/patches-6.18"
 cp -f "$HERE"/patches/*.patch                 "$TARGET/patches-6.18/"
 
-cp -f "$HERE/$TARGET/config-6.18"              "$TARGET/config-6.18"
+cp -f "$HERE/$TARGET/config-6.18"               "$TARGET/config-6.18"
 cp -f "$HERE/$TARGET/dts/ipq5332-mr47be-v2.dts" "$TARGET/dts/"
 cp -f "$HERE/$TARGET/image/ipq53xx.mk"          "$TARGET/image/"
 cp -rf "$HERE/$TARGET/ipq53xx/base-files/."     "$TARGET/ipq53xx/base-files/"
+
+# Vantage theme (prebuilt package, no compile step)
+rm -rf package/luci-vantage
+cp -rf "$HERE/package/luci-vantage" package/luci-vantage
 
 # QCA8084 switch-mode bring-up (paket)
 cp -f "$HERE"/package/network/mr47be-die-switch/Makefile \
@@ -62,12 +65,6 @@ cp -f "$HERE"/package/network/mr47be-die-switch/Makefile \
 rm -rf package/network/mr47be-die-switch/files
 cp -rf "$HERE"/package/network/mr47be-die-switch/files \
       package/network/mr47be-die-switch/files
-
-# mdio register access for the QCA8084 PHY (feed paketi)
-cp -f "$HERE"/feeds/packages/net/mdio-tools/Makefile \
-      feeds/packages/net/mdio-tools/Makefile
-cp -f "$HERE"/feeds/packages/net/mdio-tools/patches/100-qca8084-atomic.patch \
-      feeds/packages/net/mdio-tools/patches/
 
 # ------------------------------------------------------------ 3) feeds
 log "Feeds guncelleniyor (pinned revisions)"
@@ -82,7 +79,26 @@ while read -r name url rev; do
 	fi
 	git -C "feeds/$name" checkout --detach "$rev"
 done < "$HERE/feeds.lock"
-# "install -a" is required: without it the packages feed is only partially linked.
+
+# mdio register access for the QCA8084 PHY (feed paketi).  The feed is cloned
+# by "feeds update" above, so the override is copied afterwards.
+mkdir -p feeds/packages/net/mdio-tools/patches
+cp -f "$HERE"/feeds/packages/net/mdio-tools/Makefile \
+      feeds/packages/net/mdio-tools/Makefile
+cp -f "$HERE"/feeds/packages/net/mdio-tools/patches/100-qca8084-atomic.patch \
+      feeds/packages/net/mdio-tools/patches/
+
+# Brand clean-up in the LuCI feed: the UI must not advertise an upstream
+# vendor name.  The overrides are copied over the pinned feed checkout.
+log "LuCI marka dosyalari uygulaniyor"
+if [ -d "$HERE/feed-overrides" ]; then
+	(cd "$HERE/feed-overrides" && find . -type f) | while read -r f; do
+		mkdir -p "feeds/$(dirname "$f")"
+		cp -f "$HERE/feed-overrides/$f" "feeds/$f"
+		echo "  - ${f#./}"
+	done
+fi
+
 ./scripts/feeds install -a
 
 # ------------------------------------------------- 4) yapilandirma

@@ -1,0 +1,47 @@
+#!/bin/sh /etc/rc.common
+# MR47BE: SSH root girisi her zaman PAROLASIZ olsun.
+#
+# Iki katmanli garanti:
+#   1) /etc/dropbear/authorized_keys -> anahtar ile giris (imaja gomulu, PC'deki
+#      anahtar). Parola hic sorulmaz.
+#   2) /etc/shadow icindeki root parola alani her boot'ta bosaltilir ve
+#      dropbear'in root/parola girisleri acik tutulur -> "none" auth calisir.
+#
+# Boylece yeni imaj yazildiginda ya da eski overlay geri yuklendiginde de
+# "ssh root@192.168.5.1" dogrudan girer (parola istemez).
+#
+# Parola kurmak isteyenler: /etc/config/mr47be icinde
+#   option keep_password '1'
+# ayarini yapip /etc/init.d/mr47be-ssh restart demek yeterli.
+
+START=95
+STOP=10
+
+start() {
+	local keep
+
+	keep="$(uci -q get mr47be.@mr47be[0].keep_password)"
+	[ "$keep" = "1" ] && {
+		logger -t mr47be-ssh "keep_password=1, root parolasi dokunulmadi"
+		return 0
+	}
+
+	# Anahtar dosyalarini garanti et (root okuyabilsin)
+	if [ -f /etc/dropbear/authorized_keys ]; then
+		chmod 600 /etc/dropbear/authorized_keys
+		chown root:root /etc/dropbear/authorized_keys
+	fi
+
+	# Root parola alanini bosalt (parola girmis bir hash kalmasin)
+	if [ -f /etc/shadow ]; then
+		sed -i 's|^root:[^:]*:|root::|' /etc/shadow
+	fi
+
+	# Dropbear: root ve parola girisleri acik kalsin
+	uci -q set dropbear.@dropbear[0].PasswordAuth='on'
+	uci -q set dropbear.@dropbear[0].RootPasswordAuth='on'
+	uci -q set dropbear.@dropbear[0].RootLogin='on'
+	uci -q commit dropbear
+
+	logger -t mr47be-ssh "root girisi parolasiz (anahtar + bos parola)"
+}

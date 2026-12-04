@@ -16,11 +16,11 @@ Two independent build columns are maintained for this device:
 
 | | **This repository** | **Companion repository** |
 |---|---|---|
-| Base tree | OpenWrt master | `VIKINGYFY/immortalwrt`, branch `owrt` |
+| Base tree | LEDE R26.12.1 (`coolsnowwolf/lede`) | `VIKINGYFY/immortalwrt`, branch `owrt` |
 | Kernel | 6.18.62 | 6.18.60 |
-| Release tag | `v400` | `v38` |
-| Character | Closest possible match to upstream master | Newer PPE driver series, more packages, more device support |
-| LuCI | `luci` (master) | `luci` (master) |
+| Release tag | `v401` | `v38` |
+| Character | LEDE/Lean userland, opkg, Vantage theme | Newer PPE driver series, more packages, more device support |
+| LuCI | `luci` (`openwrt-25.12` branch) | `luci` (master) |
 
 Both columns ship the **same MR47BE hardware port** (device tree, board scripts,
 Ethernet bring-up, Wi-Fi calibration and defaults). They are separate products
@@ -39,7 +39,7 @@ in a single image.
 | ✅ | SSH | dropbear, key/password |
 | ✅ | Wi-Fi 6 GHz | QCN6274, up to 2401.9 Mbit/s measured |
 | ✅ | Wi-Fi 5 GHz | QCN6274 |
-| ⚠️ | Wi-Fi 2.4 GHz | radio present, firmware load blocked by the SoC security zone (see §7) |
+| ✅ | Wi-Fi 2.4 GHz | on-SoC Q6 / ath12k AHB, AP up (`MercuWRT_2G`) |
 | ✅ | LED / button handling | `etc/board.d/01_leds`, board.json generation |
 | ✅ | Stock recovery path | stock firmware is never erased |
 
@@ -183,11 +183,11 @@ iw phy1.1-ap0 station dump             # real signal values when a client is ass
 
 ## 7. Known limitations
 
-* **2.4 GHz radio.** The radio is enumerated and the AP interface comes up, but
-  the WCSS firmware image is refused by the SoC security zone during the SCM
-  PAS authentication step (`-22 / EINVAL`). The failure happens before any
-  packet is transmitted, which is why the symptom is identical on all bands
-  and cannot be tuned away in user space.
+* **2.4 GHz radio.** The on-SoC Q6 / ath12k AHB radio works; the AP comes up
+  as `MercuWRT_2G`.
+* **QCA8084 `probe … -22` message.** The Ethernet switch probe logs a `-22`
+  (EINVAL) message on some boots; the switch, LAN and WAN work. It is a
+  cosmetic diagnostic, not a functional failure.
 * **"255 dBm" in the LuCI wireless overview.** This is the unsigned sentinel
   printed when no signal value is available (no associated client); the real
   value appears as soon as a client is associated (`iw … station dump`).
@@ -200,7 +200,7 @@ iw phy1.1-ap0 station dump             # real signal values when a client is ass
 
 | File | Purpose |
 |---|---|
-| `transition_1_1_11_to_openwrt_6_18_62_FINAL_vNN.bin` | Flash from **stock** firmware (vendor header preserved) |
+| `transition_1_1_11_to_Lede_26_12_1-6_18_62.bin` | Flash from **stock** firmware (vendor header preserved) |
 | `…-squashfs-sysupgrade.bin` | Flash from a previous OpenWrt/ImmortalWRT build |
 | `…-squashfs-factory.bin` / `.ubi` | Raw UBI image for U-Boot / factory use |
 | `…-uImage.itb` / `…-initramfs-uImage.itb` | Kernel / initramfs images |
@@ -211,7 +211,7 @@ iw phy1.1-ap0 station dump             # real signal values when a client is ass
 
 ## 9. Credits and licensing
 
-* Firmware base: **OpenWrt** and **ImmortalWRT** (GPL-2.0-only).
+* Firmware base: **LEDE** (OpenWrt-derived) and **ImmortalWRT** (GPL-2.0-only).
 * Qualcomm PPE / QCA8084 / QCN6274 drivers and the ath12k stack come from the
   upstream kernel plus the MR47BE port patches in this repository.
 * Wi-Fi regulatory data and calibration are shipped with the ath12k firmware

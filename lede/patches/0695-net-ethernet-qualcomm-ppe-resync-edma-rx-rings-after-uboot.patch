@@ -1,10 +1,10 @@
-From: MR47BE ImmortalWrt port <dev@localhost>
+From: MR47BE port <dev@localhost>
 Subject: [PATCH] net: ethernet: qualcomm: ppe: resync EDMA Rx ring state
  after U-Boot
 
-Port of the working MR47BE OpenWrt tree's EDMA Rx ring resync to the
-ImmortalWrt 6.18.60 base (the newer PPE series reworked edma_rx.c, so
-the reap-path hunk was re-anchored).
+Port of the working MR47BE EDMA Rx ring resync to the 6.18.60 base
+(the newer PPE series reworked edma_rx.c, so the reap-path hunk was
+re-anchored).
 
 U-Boot drives EDMA with its own small rings and leaves the HW
 producer/consumer indices and Rx interrupt status behind. The clock-level

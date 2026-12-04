@@ -119,7 +119,13 @@ define Device/mercusys_mr47be-v2
 	BLOCKSIZE := 128k
 	PAGESIZE := 2048
 	KERNEL_INSTALL := 1
-	KERNEL_SIZE := 6096k
+	# The OpenWrt master kernel for this board is larger than the 6 MB
+	# volume that the original port used (it carries BTF and the full
+	# RELR-less relocation table). The UBI "fs" partition on the device
+	# is 54 MB and U-Boot loads the FIT at 0x46000000 with fdt_high at
+	# 0x48500000, so a 10 MB kernel volume fits without touching the
+	# DRAM layout.
+	KERNEL_SIZE := 10240k
 	IMAGE_SIZE := 54016k
 	IMAGES += factory.bin
 	IMAGE/factory.bin := append-ubi

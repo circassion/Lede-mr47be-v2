@@ -1,12 +1,46 @@
+#!/bin/sh
+# Extract the MR47BE V2 radio calibration blobs from the NAND ART partition.
+#
+# The radio firmware request can arrive before the ART partition is readable,
+# so the extraction is retried for a few seconds and the result is logged to
+# the kernel ring buffer.
+
 [ -e /lib/firmware/$FIRMWARE ] && exit 0
 
 . /lib/functions/caldata.sh
 
 board=$(board_name)
 
+fwlog() { echo "caldata12: $*" > /dev/kmsg; }
+
+extract_mr47be() {
+	# $1 = offset in ART, $2 = length
+	local i
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		rm -f "/lib/firmware/$FIRMWARE"
+		if ( caldata_extract "0:art" "$1" "$2" ); then
+			local sz
+			sz=$(wc -c < "/lib/firmware/$FIRMWARE" 2>/dev/null || echo 0)
+			if [ "$sz" -gt 0 ]; then
+				fwlog "extracted '$FIRMWARE' $sz bytes (offset $1, len $2)"
+				return 0
+			fi
+		fi
+		fwlog "attempt $i failed for '$FIRMWARE' (offset $1, len $2)"
+		sleep 1
+	done
+	return 1
+}
+
+fwlog "request '$FIRMWARE' board='$board'"
+
 case "$FIRMWARE" in
 "ath12k/IPQ5332/hw1.0/cal-ahb-c000000.wifi.bin")
 	case "$board" in
+	mercusys,mr47be-v2)
+		# 2.4 GHz radio (on-SoC AHB)
+		extract_mr47be 0x1000 0xf800
+		;;
 	jdcloud,re-cs-06)
 		caldata_extract_mmc "0:ART" 0x1000 0xf800
 		;;
@@ -17,6 +51,10 @@ case "$FIRMWARE" in
 	;;
 "ath12k/QCN9274/hw2.0/cal-pci-0001:01:00.0.bin")
 	case "$board" in
+	mercusys,mr47be-v2)
+		# 5/6 GHz radio (PCI QCN9274, dual MAC)
+		extract_mr47be 0x58800 0x27800
+		;;
 	jdcloud,re-cs-06)
 		caldata_extract_mmc "0:ART" 0x58800 0x2d000
 		;;

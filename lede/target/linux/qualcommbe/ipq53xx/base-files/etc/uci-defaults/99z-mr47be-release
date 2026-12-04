@@ -1,0 +1,33 @@
+#!/bin/sh
+# Final release-file normalisation (runs after 99-default-settings).
+#
+# The default-settings package rewrites /etc/openwrt_release: it deletes the
+# DISTRIB_REVISION and DISTRIB_DESCRIPTION lines and appends
+#   DISTRIB_REVISION='R26.12.3'
+#   DISTRIB_DESCRIPTION='LEDE '
+# which leaves the firmware version blank in LuCI.  Rebuild the file from the
+# packaged copy and give the version a value that names the distro, the base
+# release and this tree's own revision (the constant above belongs to the
+# feed snapshot, not to the tree).
+#
+# Also (re)apply the passwordless root account that this image documents:
+# every other first-boot script has already run at this point, so nothing can
+# put a password hash back afterwards.
+
+rel=/etc/openwrt_release
+rom=/rom/etc/openwrt_release
+
+if [ -s "$rom" ]; then
+	rev=$(sed -n "s/^DISTRIB_REVISION='\([^']*\)'/\1/p" "$rom")
+	base=$(sed -n "s/^DISTRIB_RELEASE='\([^']*\)'/\1/p" "$rom")
+
+	cp -f "$rom" "$rel"
+	if [ -n "$rev" ]; then
+		sed -i "s/^DISTRIB_REVISION=.*/DISTRIB_REVISION='$rev'/" "$rel"
+	fi
+	sed -i "s/^DISTRIB_DESCRIPTION=.*/DISTRIB_DESCRIPTION='LEDE $base $rev'/" "$rel"
+fi
+
+[ -f /etc/shadow ] && sed -i 's|^root:[^:]*:|root::|' /etc/shadow
+
+exit 0

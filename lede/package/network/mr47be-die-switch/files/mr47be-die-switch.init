@@ -16,5 +16,10 @@ start() {
 }
 
 stop() {
-	/usr/sbin/mr47be-die-switch revert >/dev/null 2>&1
+	# NO revert at shutdown (v100'de cihazda dogrulandi).  Measured: restoring
+	# the pre-flip register set while the switch is in mode 0x10 leaves the
+	# QCA8084 half-configured (CPU face <-> LAN dead) and a warm reboot does
+	# NOT reset the die, so the next boot starts broken.  Leave the applied
+	# state alone; power-on resets the die anyway.
+	logger -t mr47be-die "stop: switch left in applied state (revert disabled)"
 }

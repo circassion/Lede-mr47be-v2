@@ -1,0 +1,36 @@
+#!/bin/sh
+# First-boot cleanup after a stock-firmware migration.
+#
+# Stale overlay files can hide the new image's own defaults, so the release
+# file and the root password hash are reset here.
+#
+# IMPORTANT: /etc/config/luci must NOT be deleted.  LuCI resolves the theme
+# from uci luci.main.mediaurlbase; with no file the value is empty, the theme
+# falls back to "null" and the web UI dies with:
+#   Unable to render any theme header template ... themes/null/header
+# (measured on the transition image).  If the file is missing or has no
+# mediaurlbase, restore the packaged copy from /rom instead.
+#
+# This script runs as 05-*, i.e. BEFORE the 30_luci-theme-* scripts, so the
+# restored default is then overridden by the installed theme's own selection.
+
+# Overwrite the release file with the packaged copy instead of deleting it.
+# Deleting a lower-layer file creates a whiteout in the overlay, so every
+# field below the removed one (ID, RELEASE, TARGET, ARCH) disappears; the
+# version then shows up empty in LuCI.  A stale overlay copy is still
+# replaced by the packaged one, which is what the migration needs.
+if [ -s /rom/etc/openwrt_release ]; then
+	cp -f /rom/etc/openwrt_release /etc/openwrt_release
+fi
+
+if [ ! -s /etc/config/luci ] || ! uci -q get luci.main.mediaurlbase >/dev/null 2>&1; then
+	if [ -s /rom/etc/config/luci ]; then
+		cp -f /rom/etc/config/luci /etc/config/luci
+		uci commit luci 2>/dev/null
+	fi
+fi
+
+# Root password field may still carry the stock hash.
+[ -f /etc/shadow ] && sed -i 's|^root:[^:]*:|root::|' /etc/shadow
+
+exit 0
